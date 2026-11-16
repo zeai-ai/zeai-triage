@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -5,6 +7,16 @@ import pytest
 from zeai_triage.io import InputError, load_scores
 
 SENTINEL = "LEAK_SENTINEL_9f3a"
+
+
+def _cli(*args: str) -> subprocess.CompletedProcess[str]:
+    script = Path(sys.executable).with_name("zeai-triage")
+    return subprocess.run(
+        [str(script), *args],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
 
 
 def write_csv(directory: Path, name: str, content: str) -> Path:
@@ -36,9 +48,7 @@ def test_header_only(tmp_path: Path) -> None:
     assert SENTINEL not in str(caught.value)
 
 
-@pytest.mark.parametrize(
-    ("content", "score_column", "code", "row", "column"),
-    [
+REJECT_CASES = [
         ("id,score,text\ns1,0.2,{sentinel}\n", "score", "MISSING_COLUMN", 1, "label"),
         ("label,score\n1,0.2\n", "score", "MISSING_COLUMN", 1, "id"),
         ("id,label\ns1,1\n", "score", "MISSING_COLUMN", 1, "score"),
@@ -77,7 +87,12 @@ def test_header_only(tmp_path: Path) -> None:
         ("id,label,score\ns1,1,-Infinity\n", "score", "INF_SCORE", 2, "score"),
         ("id,label,score\ns1,1,1.1\n", "score", "SCORE_OUT_OF_RANGE", 2, "score"),
         ("id,label,score\ns1,1,-0.01\n", "score", "SCORE_OUT_OF_RANGE", 2, "score"),
-    ],
+]
+
+
+@pytest.mark.parametrize(
+    ("content", "score_column", "code", "row", "column"),
+    REJECT_CASES,
 )
 def test_reject_cases(
     tmp_path: Path,
@@ -92,6 +107,40 @@ def test_reject_cases(
         load_scores(path, score_column=score_column)
     assert (caught.value.code, caught.value.row, caught.value.column) == (code, row, column)
     assert SENTINEL not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("content", "score_column", "code", "row", "column"),
+    REJECT_CASES,
+)
+def test_cli_reject_cases(
+    tmp_path: Path,
+    content: str,
+    score_column: str,
+    code: str,
+    row: int,
+    column: str,
+) -> None:
+    path = write_csv(tmp_path, "bad.csv", content.format(sentinel=SENTINEL))
+    out = tmp_path / "out"
+    result = _cli(
+        "evaluate",
+        "--input",
+        str(path),
+        "--score-column",
+        score_column,
+        "--threshold",
+        "0.5",
+        "--bins",
+        "10",
+        "--out",
+        str(out),
+    )
+    assert result.returncode == 2
+    assert result.stderr.strip() == f"{code} row={row} column={column}"
+    assert SENTINEL not in result.stdout
+    assert SENTINEL not in result.stderr
+    assert not out.exists()
 
 
 def test_quoted_utf8_round_trip(tmp_path: Path) -> None:
