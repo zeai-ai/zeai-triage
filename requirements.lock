@@ -1,0 +1,17 @@
+# Locked by `python -m pip freeze --exclude-editable` after
+# `python -m pip install -e '.[dev]'` on CPython 3.11.15 (macOS arm64).
+# The editable zeai-triage install is omitted.
+cloudpickle==3.1.2
+iniconfig==2.3.1
+joblib==1.6.0
+narwhals==2.28.0
+numpy==2.4.6
+packaging==26.3
+pluggy==1.7.0
+Pygments==2.21.0
+pytest==9.2.0
+pytest-socket==0.8.1
+ruff==0.17.5
+scikit-learn==1.9.1
+scipy==1.17.1
+threadpoolctl==3.8.0

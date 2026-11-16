@@ -1,0 +1,18 @@
+Third-party notices for the versions locked in requirements.lock.
+License identifiers are the package metadata expressions where present.
+SciPy publishes its BSD license in metadata and an OSI BSD classifier; it is recorded here as BSD-3-Clause.
+
+cloudpickle 3.1.2 — BSD-3-Clause
+iniconfig 2.3.1 — MIT
+joblib 1.6.0 — BSD-3-Clause
+narwhals 2.28.0 — MIT
+numpy 2.4.6 — BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
+packaging 26.3 — Apache-2.0 OR BSD-2-Clause
+pluggy 1.7.0 — MIT
+Pygments 2.21.0 — BSD-2-Clause
+pytest 9.2.0 — MIT
+pytest-socket 0.8.1 — MIT
+ruff 0.17.5 — MIT
+scikit-learn 1.9.1 — BSD-3-Clause
+scipy 1.17.1 — BSD-3-Clause
+threadpoolctl 3.8.0 — BSD-3-Clause
