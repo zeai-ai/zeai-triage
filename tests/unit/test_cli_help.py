@@ -21,16 +21,15 @@ def test_help_lists_evaluate_select_and_run() -> None:
         assert name in result.stdout
 
 
-def test_select_and_run_are_not_implemented() -> None:
-    for name in ("select", "run"):
-        result = subprocess.run(
-            [str(_script()), name],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        assert result.returncode == 1
-        assert result.stderr.strip() == f"NOT_IMPLEMENTED row=0 column={name}"
+def test_run_is_not_implemented() -> None:
+    result = subprocess.run(
+        [str(_script()), "run"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert result.stderr.strip() == "NOT_IMPLEMENTED row=0 column=run"
 
 
 def test_calibration_stub_is_not_done() -> None:

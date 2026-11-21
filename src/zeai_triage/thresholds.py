@@ -46,6 +46,12 @@ def threshold_grid(grid_step: float) -> tuple[float, ...]:
     return tuple(values)
 
 
+def validate_selection(cost_fp: float, cost_fn: float, grid_step: float) -> None:
+    _require_cost(cost_fp, "cost-fp")
+    _require_cost(cost_fn, "cost-fn")
+    threshold_grid(grid_step)
+
+
 def select_threshold(
     labels: np.ndarray,
     scores: np.ndarray,
