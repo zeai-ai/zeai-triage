@@ -2,7 +2,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from zeai_triage import calibration, thresholds
+from zeai_triage import calibration
 
 
 def _script() -> Path:
@@ -33,6 +33,5 @@ def test_select_and_run_are_not_implemented() -> None:
         assert result.stderr.strip() == f"NOT_IMPLEMENTED row=0 column={name}"
 
 
-def test_calibration_and_threshold_stubs_are_not_done() -> None:
+def test_calibration_stub_is_not_done() -> None:
     assert calibration.IMPLEMENTED is False
-    assert thresholds.IMPLEMENTED is False
