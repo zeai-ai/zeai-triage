@@ -121,6 +121,8 @@ def _select(args: argparse.Namespace) -> int:
     # SPEC-OPEN: flag checks run before the CSV read, matching evaluate.
     # SPEC-OPEN: metrics are on the same rows used to choose the threshold.
     # SPEC-OPEN: thresholds.csv adds model, score_kind, split, cost after evaluate's columns.
+    # SPEC-OPEN: those cells are none, raw, all, and the error cost. Summary also adds
+    # selected_thresholds.raw and error_cost. parameters.threshold is that choice.
     if args.bins < 1:
         print("BAD_BINS row=0 column=bins", file=sys.stderr)
         return 2
