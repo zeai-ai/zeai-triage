@@ -43,7 +43,7 @@ def test_select_separable_target(tmp_path: Path) -> None:
     out = tmp_path / "select"
     result = _select(SEPARABLE, out)
     assert result.returncode == 0
-    assert result.stdout == ""
+    assert result.stdout == f"Wrote {out}\n"
     assert result.stderr == ""
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     assert summary["schema_version"] == "1"

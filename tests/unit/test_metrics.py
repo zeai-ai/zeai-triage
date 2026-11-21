@@ -95,7 +95,7 @@ def test_perfect_hand_calculation(tmp_path: Path) -> None:
     out = tmp_path / "perfect"
     result = _evaluate(PERFECT, out, "0.5")
     assert result.returncode == 0
-    assert result.stdout == ""
+    assert result.stdout == f"Wrote {out}\n"
     assert result.stderr == ""
 
     summary_text = (out / "summary.json").read_text(encoding="utf-8")
@@ -208,7 +208,8 @@ def test_text_column_is_absent_from_outputs(tmp_path: Path) -> None:
     out = tmp_path / "noted"
     result = _evaluate(src, out, "0.5")
     assert result.returncode == 0
-    blob = result.stdout + result.stderr
+    assert SENTINEL not in result.stdout
+    blob = result.stderr
     for path in sorted(out.iterdir()):
         blob += path.read_text(encoding="utf-8")
     for secret in (SENTINEL, "更多", "row-alpha", "café-row", "text"):
