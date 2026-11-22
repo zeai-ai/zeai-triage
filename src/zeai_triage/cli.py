@@ -7,7 +7,7 @@ import csv
 import json
 import math
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -21,6 +21,11 @@ from zeai_triage.calibration import (
 from zeai_triage.io import InputError, ScoreTable, load_scores
 from zeai_triage.metrics import OperatingPoint, confusion, reliability_bins
 from zeai_triage.thresholds import ThresholdChoice, select_threshold, validate_selection
+
+IN_SAMPLE_METRICS = (
+    "Metrics are in-sample: the threshold was selected and evaluated on the same data; "
+    "expect optimistic estimates."
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -156,12 +161,16 @@ def _select(args: argparse.Namespace) -> int:
         bins=args.bins,
     )
     _ece, bins = reliability_bins(loaded.labels, loaded.scores, args.bins)
+    reported = replace(
+        choice.point,
+        warnings=(*choice.point.warnings, IN_SAMPLE_METRICS),
+    )
     out.mkdir(parents=True, exist_ok=True)
     _write_summary(
         out / "summary.json",
         summary_args,
         len(loaded.ids),
-        choice.point,
+        reported,
         _ece,
         extra={
             "selected_thresholds": {"raw": choice.threshold},

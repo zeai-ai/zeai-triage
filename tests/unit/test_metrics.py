@@ -114,6 +114,7 @@ def test_perfect_hand_calculation(tmp_path: Path) -> None:
     assert summary["parameters"]["threshold"] == 0.5
     assert summary["parameters"]["bins"] == 10
     assert summary["warnings"] == []
+    assert "in-sample" not in summary_text
     metrics = summary["metrics"]
     assert (metrics["tp"], metrics["fp"], metrics["tn"], metrics["fn"]) == (16, 4, 16, 4)
     assert metrics["precision"] == pytest.approx(0.8, abs=1e-12)

@@ -105,6 +105,17 @@ def test_test_split_labels_do_not_change_fit_or_thresholds() -> None:
     assert apply_isotonic(first.model, probe).tolist() == apply_isotonic(second.model, probe).tolist()
 
 
+def test_run_summary_omits_the_in_sample_warning(tmp_path: Path) -> None:
+    out = tmp_path / "demo"
+    assert _run(out).returncode == 0
+    text = (out / "summary.json").read_text(encoding="utf-8")
+    assert "in-sample" not in text
+    assert json.loads(text)["warnings"].count(
+        "Metrics are in-sample: the threshold was selected and evaluated on the same data; "
+        "expect optimistic estimates."
+    ) == 0
+
+
 def test_same_seed_different_out_is_byte_identical(tmp_path: Path) -> None:
     first = tmp_path / "one"
     second = tmp_path / "two"

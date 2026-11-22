@@ -6,6 +6,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SEPARABLE = ROOT / "examples" / "synthetic" / "separable.csv"
+IN_SAMPLE_METRICS = (
+    "Metrics are in-sample: the threshold was selected and evaluated on the same data; "
+    "expect optimistic estimates."
+)
 
 
 def _cli(*args: str) -> subprocess.CompletedProcess[str]:
@@ -73,6 +77,24 @@ def test_select_separable_target(tmp_path: Path) -> None:
     assert rows[1][9:] == ["none", "raw", "all", "0"]
     calibration = (out / "calibration.csv").read_text(encoding="utf-8").splitlines()
     assert calibration[0] == "bin_left,bin_right,n,mean_score,positive_rate,ece_contribution"
+
+
+def test_select_warns_in_sample_once(tmp_path: Path) -> None:
+    out = tmp_path / "select"
+    result = _select(SEPARABLE, out)
+    assert result.returncode == 0
+    warnings = json.loads((out / "summary.json").read_text(encoding="utf-8"))["warnings"]
+    assert warnings.count(IN_SAMPLE_METRICS) == 1
+    assert warnings[-1] == IN_SAMPLE_METRICS
+
+
+def test_two_selects_are_byte_identical(tmp_path: Path) -> None:
+    first = tmp_path / "one"
+    second = tmp_path / "two"
+    assert _select(SEPARABLE, first).returncode == 0
+    assert _select(SEPARABLE, second).returncode == 0
+    for name in ("summary.json", "thresholds.csv", "calibration.csv"):
+        assert (first / name).read_bytes() == (second / name).read_bytes()
 
 
 def test_select_refuses_existing_output(tmp_path: Path) -> None:
