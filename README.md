@@ -72,7 +72,7 @@ Values that don't apply are written as `null` (JSON) or an empty cell (CSV), wit
 | Exit code | Meaning |
 |---|---|
 | 0 | Success (valid data) |
-| 2 | Invalid input or flags: `EMPTY_FILE`, `HEADER_ONLY`, `MISSING_COLUMN`, `DUPLICATE_ID`, `BAD_LABEL` (label not 0 or 1), `NON_NUMERIC`, `NAN_SCORE`, `INF_SCORE`, `SCORE_OUT_OF_RANGE`, `BAD_THRESHOLD`, `BAD_BINS`, `NEGATIVE_COST` (negative or non-finite cost), `BAD_SPLIT`, `SINGLE_CLASS`, `BAD_SEED` |
+| 2 | Invalid input or flags: `EMPTY_FILE`, `HEADER_ONLY`, `MISSING_COLUMN`, `DUPLICATE_ID`, `BAD_LABEL` (label not 0 or 1), `NON_NUMERIC`, `NAN_SCORE`, `INF_SCORE`, `SCORE_OUT_OF_RANGE`, `BAD_THRESHOLD`, `BAD_BINS`, `NEGATIVE_COST` (negative or non-finite cost), `BAD_SPLIT`, `SINGLE_CLASS`, `BAD_SEED`, `BAD_METHOD` (`--method` is not `isotonic`) |
 | 1 | Output path already exists (`OUTPUT_EXISTS`) |
 Errors are one line in the form `{CODE} row={n} column={name}`, for example `OUTPUT_EXISTS row=0 column=-`, `BAD_LABEL row=2 column=label`, or `NEGATIVE_COST` with column `cost-fp` or `cost-fn`. They never echo `text`. Checks run in this order: flags first, then the output path (an existing `--out` path without `--overwrite` gives `OUTPUT_EXISTS`, exit 1), then the CSV data. The error codes are the ones listed in the table above.
 ## Reproducibility
