@@ -1,0 +1,85 @@
+name: Bug report
+description: Report a problem with zeai-triage. Do not paste sensitive moderation data.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is a research preview maintained on a best-effort basis.
+        **Privacy warning:** Do not paste real moderation text, content that identifies people or businesses, or scores or labels tied to real items. Use synthetic data (for example the files in `examples/synthetic/`) to reproduce the problem.
+  - type: checkboxes
+    id: privacy-ok
+    attributes:
+      label: Privacy confirmation
+      description: Please confirm before submitting.
+      options:
+        - label: I have removed real moderation text, identifying content, and scores or labels tied to real items from this report.
+          required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command run
+      description: The exact command you ran. Do not include paths or arguments that identify real items.
+      placeholder: zeai-triage evaluate --input examples/synthetic/perfect.csv --score-column score --threshold 0.5 --bins 10 --out out/perfect
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happened instead. Do not paste sensitive data.
+    validations:
+      required: true
+  - type: textarea
+    id: error-output
+    attributes:
+      label: Error output
+      description: Paste stderr or the one-line error. This field is formatted as code. Omit anything that could identify real items.
+      render: shell
+    validations:
+      required: false
+  - type: input
+    id: python-version
+    attributes:
+      label: Python version
+      description: The Python interpreter you used (`python --version`).
+      placeholder: "3.11.x"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      description: Operating system and version.
+      placeholder: macOS 15, Ubuntu 24.04, Windows 11, …
+    validations:
+      required: true
+  - type: input
+    id: zeai-triage-version
+    attributes:
+      label: zeai-triage version
+      description: The package version you ran (for example `package_version` in `summary.json`, or the Git tag).
+      value: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: synthetic-repro
+    attributes:
+      label: Can it be reproduced with synthetic data?
+      description: Prefer a reproduction with the files in `examples/synthetic/`.
+      options:
+        - Yes, with the bundled synthetic examples
+        - Yes, with other synthetic data (describe under Actual, without real items)
+        - No, I could not reproduce it with synthetic data
+        - I have not tried
+    validations:
+      required: true

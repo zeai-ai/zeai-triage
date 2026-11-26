@@ -1,0 +1,93 @@
+name: I tried it on my data
+description: Tell us how zeai-triage worked on your own labelled scores. Do not upload or paste your data.
+title: "[Usage]: "
+labels: ["usage-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is a research preview maintained on a best-effort basis.
+        **Privacy warning:** Do not paste real moderation text, content that identifies people or businesses, or scores or labels tied to real items. Do not attach data files. If you need to show a command or the shape of an output, use synthetic data.
+  - type: checkboxes
+    id: privacy-ok
+    attributes:
+      label: Privacy confirmation
+      description: Please confirm before submitting.
+      options:
+        - label: I have removed real moderation text, identifying content, and scores or labels tied to real items from this report. I am not attaching data files.
+          required: true
+  - type: dropdown
+    id: own-labels
+    attributes:
+      label: Did you use your own labels?
+      options:
+        - "Yes"
+        - No, I used only the bundled synthetic examples
+        - Not sure
+    validations:
+      required: true
+  - type: checkboxes
+    id: commands
+    attributes:
+      label: Which commands did you run?
+      description: Select all that apply. Leave unchecked any command you did not run.
+      options:
+        - label: evaluate
+        - label: select
+        - label: run
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Did you complete calibration or threshold selection?
+      options:
+        - Completed calibration
+        - Completed threshold selection
+        - Completed both
+        - Did not complete either
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: useful
+    attributes:
+      label: Was it useful?
+      options:
+        - "Yes"
+        - Somewhat
+        - "No"
+        - Too early to say
+    validations:
+      required: true
+  - type: textarea
+    id: blocked
+    attributes:
+      label: What blocked you?
+      description: If nothing blocked you, write "None". Do not paste sensitive data.
+    validations:
+      required: true
+  - type: dropdown
+    id: scenario
+    attributes:
+      label: Your scenario
+      options:
+        - Switching a moderation model
+        - Re-tuning thresholds
+        - Both
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: scenario-other
+    attributes:
+      label: If you chose Other, describe the scenario
+      description: Optional. Do not include sensitive data.
+    validations:
+      required: false
+  - type: input
+    id: follow-up
+    attributes:
+      label: How can we follow up? (optional)
+      description: Use a GitHub @mention in this issue if you want a reply here. Do not enter an email address.
+      placeholder: "@your-github-username in this issue"
+    validations:
+      required: false

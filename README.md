@@ -1,5 +1,8 @@
 # zeai-triage (research preview)
 Published by ZEAI as a **research preview**, with no SLA. It is for local research evaluation and should not be used to make production moderation decisions.
+
+To send feedback, open a GitHub issue and choose a template. Do not paste real moderation text, content that identifies people or businesses, or scores or labels tied to real items.
+
 ## What it does
 `zeai-triage` is a small command-line tool for teams that switch moderation models and need to re-tune them using their own labels:
 - **Confidence calibration.** It fits an isotonic calibrator to a model's scores for one category.
