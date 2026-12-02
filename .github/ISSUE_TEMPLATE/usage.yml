@@ -91,3 +91,22 @@ body:
       placeholder: "@your-github-username in this issue"
     validations:
       required: false
+  - type: dropdown
+    id: local-report-wtp
+    attributes:
+      label: If a calibration or audit report were generated on your machine, would you consider paying for it?
+      description: Optional. This is a willingness question only. There is no paid version and no price, and we are not promising that a paid product will exist. The tool stays fully offline; a report like this would be generated on your machine and would not require sending us any data. Skip this question if you prefer not to answer.
+      options:
+        - "No"
+        - Maybe
+        - "Yes"
+        - Not sure
+    validations:
+      required: false
+  - type: textarea
+    id: local-report-wtp-note
+    attributes:
+      label: Optional note about a local report
+      description: Optional. Do not paste real moderation text, content that identifies people or businesses, or scores or labels tied to real items. Do not attach data files. Do not include an email address or other contact details.
+    validations:
+      required: false
