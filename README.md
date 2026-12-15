@@ -17,6 +17,14 @@ It runs **fully offline**. It makes no network calls, calls no model APIs, uploa
 ## Install
 Requires Python 3.11 or newer. Installing dependencies needs the network; running the tool does not.
 ```bash
+python -m pip install zeai-triage
+zeai-triage --help
+```
+Package page: https://pypi.org/project/zeai-triage/
+
+The wheel does not include `examples/`. To run the Quickstart commands below, which use `examples/synthetic/`, first clone this repository or download its `examples/` folder.
+### Developer install
+```bash
 git clone https://github.com/zeai-ai/zeai-triage.git
 cd zeai-triage
 python3.11 -m venv .venv
