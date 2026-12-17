@@ -108,7 +108,7 @@ def test_perfect_hand_calculation(tmp_path: Path) -> None:
 
     summary = json.loads(summary_text)
     assert summary["schema_version"] == "1"
-    assert summary["package_version"] == "0.1.0"
+    assert summary["package_version"] == "0.1.1"
     assert summary["sample_count"] == 40
     assert summary["parameters"]["score_column"] == "score"
     assert summary["parameters"]["threshold"] == 0.5

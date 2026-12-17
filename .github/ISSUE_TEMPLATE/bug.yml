@@ -68,7 +68,7 @@ body:
     attributes:
       label: zeai-triage version
       description: The package version you ran (for example `package_version` in `summary.json`, or the Git tag).
-      value: "0.1.0"
+      value: "0.1.1"
     validations:
       required: true
   - type: dropdown
