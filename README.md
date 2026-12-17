@@ -32,9 +32,9 @@ source .venv/bin/activate
 python -m pip install -e '.[dev]'
 zeai-triage --help
 ```
-Runtime dependencies are numpy and scikit-learn. Development dependencies are pytest, pytest-socket and ruff.
+Runtime dependencies are numpy (>=1.26.4, <3) and scikit-learn (>=1.5.2, <2). Development dependencies are pytest, pytest-socket and ruff.
 ## Quickstart (synthetic data)
-All examples use the synthetic files in `examples/synthetic/`.
+All examples use the synthetic files in `examples/synthetic/`. Those files are in this repository, not in the installed wheel. Clone the repository (or download `examples/`) and run the commands from that checkout.
 **evaluate**: compute metrics and calibration at a fixed threshold.
 ```bash
 zeai-triage evaluate --input examples/synthetic/perfect.csv --score-column score --threshold 0.5 --bins 10 --out out/perfect

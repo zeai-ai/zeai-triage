@@ -1,6 +1,8 @@
 # Locked by `python -m pip freeze --exclude-editable` after
 # `python -m pip install -e '.[dev]'` on CPython 3.11.15 (macOS arm64).
 # The editable zeai-triage install is omitted.
+# pyproject.toml allows a compatible range. This file is one locked resolution
+# inside that range, not the published requirement.
 cloudpickle==3.1.2
 iniconfig==2.3.1
 joblib==1.6.0
