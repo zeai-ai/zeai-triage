@@ -48,7 +48,7 @@ def test_select_separable_target(tmp_path: Path) -> None:
     result = _select(SEPARABLE, out)
     assert result.returncode == 0
     assert result.stdout == f"Wrote {out}\n"
-    assert result.stderr == ""
+    assert result.stdout.count("\n") == 1
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     assert summary["schema_version"] == "1"
     assert abs(summary["parameters"]["threshold"] - 0.5) <= 1e-12

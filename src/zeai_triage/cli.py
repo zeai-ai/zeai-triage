@@ -16,11 +16,29 @@ from zeai_triage.calibration import (
     apply_isotonic,
     fit_isotonic,
     parse_split,
+    raw_cutoff_for_calibrated,
     stratified_split,
 )
 from zeai_triage.io import InputError, ScoreTable, load_scores
 from zeai_triage.metrics import OperatingPoint, confusion, reliability_bins
-from zeai_triage.thresholds import ThresholdChoice, select_threshold, validate_selection
+from zeai_triage.reporting import (
+    DEFAULT_STABILITY_SEEDS,
+    RAW_EQUIVALENT_DERIVATION,
+    choice_payload,
+    degenerate_warnings,
+    measure_seed_stability,
+    score_tie_warnings,
+    small_split_warnings,
+    stability_payload,
+    stability_warnings,
+    tie_warnings,
+)
+from zeai_triage.thresholds import (
+    ThresholdChoice,
+    select_threshold,
+    threshold_grid,
+    validate_selection,
+)
 
 IN_SAMPLE_METRICS = (
     "Metrics are in-sample: the threshold was selected and evaluated on the same data; "
@@ -62,6 +80,15 @@ def build_parser() -> argparse.ArgumentParser:
     run_command.add_argument("--cost-fp", type=float, required=True)
     run_command.add_argument("--cost-fn", type=float, required=True)
     run_command.add_argument("--grid-step", type=float, required=True)
+    run_command.add_argument(
+        "--stability-seeds",
+        type=int,
+        default=DEFAULT_STABILITY_SEEDS,
+        help=(
+            "Number of seeded splits used to check threshold stability "
+            f"(default {DEFAULT_STABILITY_SEEDS}; 0 disables the check)"
+        ),
+    )
     return parser
 
 
@@ -115,7 +142,21 @@ def _evaluate(args: argparse.Namespace) -> int:
     point = confusion(loaded.labels, loaded.scores, args.threshold)
     ece, bins = reliability_bins(loaded.labels, loaded.scores, args.bins)
     out.mkdir(parents=True, exist_ok=True)
-    _write_summary(out / "summary.json", args, len(loaded.ids), point, ece)
+    _write_summary(
+        out / "summary.json",
+        args,
+        len(loaded.ids),
+        point,
+        ece,
+        extra={
+            "metrics_score_kind": "raw",
+            "metrics_split": "all",
+            "metrics_note": (
+                "Top-level metrics use raw scores on all input rows at "
+                "parameters.threshold."
+            ),
+        },
+    )
     _write_thresholds(out / "thresholds.csv", args.threshold, point)
     _write_calibration(out / "calibration.csv", bins)
     _report_wrote(args.out)
@@ -161,9 +202,14 @@ def _select(args: argparse.Namespace) -> int:
         bins=args.bins,
     )
     _ece, bins = reliability_bins(loaded.labels, loaded.scores, args.bins)
+    extra_warnings = [
+        *degenerate_warnings("raw", choice.threshold, choice.point, "all"),
+        *tie_warnings("raw", choice),
+        *score_tie_warnings("raw", loaded.scores, choice.threshold, "all"),
+    ]
     reported = replace(
         choice.point,
-        warnings=(*choice.point.warnings, IN_SAMPLE_METRICS),
+        warnings=(*choice.point.warnings, *extra_warnings, IN_SAMPLE_METRICS),
     )
     out.mkdir(parents=True, exist_ok=True)
     _write_summary(
@@ -173,8 +219,17 @@ def _select(args: argparse.Namespace) -> int:
         reported,
         _ece,
         extra={
+            "metrics_score_kind": "raw",
+            "metrics_split": "all",
+            "metrics_note": (
+                "Top-level metrics use raw scores on all input rows at the "
+                "selected raw threshold. They are in-sample."
+            ),
             "selected_thresholds": {"raw": choice.threshold},
             "error_cost": choice.cost,
+            "selection": {
+                "raw": choice_payload(choice, loaded.scores, "all"),
+            },
         },
     )
     _write_thresholds(
@@ -189,7 +244,7 @@ def _select(args: argparse.Namespace) -> int:
         ],
     )
     _write_calibration(out / "calibration.csv", bins)
-    _report_wrote(args.out)
+    _report_wrote(args.out, extra_warnings)
     return 0
 
 
@@ -203,6 +258,9 @@ def _run(args: argparse.Namespace) -> int:
         return 2
     if args.method != "isotonic":
         print("BAD_METHOD row=0 column=method", file=sys.stderr)
+        return 2
+    if args.stability_seeds < 0:
+        print("BAD_SEED row=0 column=stability-seeds", file=sys.stderr)
         return 2
     try:
         fractions = parse_split(args.split)
@@ -232,6 +290,19 @@ def _run(args: argparse.Namespace) -> int:
             grid_step=args.grid_step,
             bins=args.bins,
         )
+        stability = None
+        if args.stability_seeds:
+            stability = measure_seed_stability(
+                loaded.ids,
+                loaded.labels,
+                loaded.scores,
+                fractions,
+                args.seed,
+                args.cost_fp,
+                args.cost_fn,
+                args.grid_step,
+                args.stability_seeds,
+            )
     except InputError as exc:
         print(str(exc), file=sys.stderr)
         return 2
@@ -241,6 +312,8 @@ def _run(args: argparse.Namespace) -> int:
         score_column=args.score_column,
         threshold=held.calibrated.threshold,
         bins=args.bins,
+        threshold_score_kind="calibrated",
+        threshold_split="select",
     )
     fit_ids = set(parts.fit.ids)
     select_ids = set(parts.select.ids)
@@ -250,46 +323,129 @@ def _run(args: argparse.Namespace) -> int:
         and fit_ids.isdisjoint(test_ids)
         and select_ids.isdisjoint(test_ids)
     )
+    extra_warnings = _run_warnings(held, parts, stability)
+    reported = replace(
+        held.test_calibrated,
+        warnings=(*held.test_calibrated.warnings, *extra_warnings),
+    )
+    sentinel = threshold_grid(args.grid_step)[-1]
+    raw_equivalent = held.raw_equivalent
+    deploy = {
+        "apply_to": "raw model scores",
+        "decision_rule": "flag a row when its raw score is greater than or equal to the threshold",
+        "note": (
+            "Users deploy on raw model scores. Lead with these raw cutoffs. "
+            "The calibrated threshold is not itself a raw-score cutoff."
+        ),
+        "raw_selection": {
+            "score_kind": "raw",
+            "threshold": held.raw.threshold,
+            "selected_on": "select",
+            "select_cost": held.raw.cost,
+            "test_metrics": _metrics_payload(held.test_raw, held.raw_ece),
+            "test_metrics_score_kind": "raw",
+            "test_metrics_split": "test",
+        },
+        "calibrated_selection": {
+            "score_kind": "calibrated",
+            "calibrated_threshold": held.calibrated.threshold,
+            "raw_threshold": None if raw_equivalent > 1.0 else raw_equivalent,
+            "raw_threshold_or_sentinel": raw_equivalent,
+            "flags_nothing": raw_equivalent > 1.0 or raw_equivalent >= sentinel,
+            "selected_on": "select",
+            "select_cost": held.calibrated.cost,
+            "raw_threshold_derivation": RAW_EQUIVALENT_DERIVATION,
+            "test_metrics_raw_equivalent": _metrics_payload(
+                held.test_raw_equivalent,
+                held.raw_ece,
+            ),
+            "test_metrics_calibrated": _metrics_payload(
+                held.test_calibrated,
+                held.ece,
+            ),
+            "test_metrics_split": "test",
+        },
+    }
     out.mkdir(parents=True, exist_ok=True)
+    extra = {
+        "metrics_score_kind": "calibrated",
+        "metrics_split": "test",
+        "metrics_note": (
+            "Top-level metrics and parameters.threshold are the calibrated "
+            "result on the test split. They are not the raw-score cutoff a "
+            "user deploys. See deploy for the raw thresholds and raw-space "
+            "test metrics."
+        ),
+        "seed": args.seed,
+        "split_counts": {
+            "fit": len(parts.fit.ids),
+            "select": len(parts.select.ids),
+            "test": len(parts.test.ids),
+        },
+        "splits_disjoint": splits_disjoint,
+        "selected_thresholds": {
+            "raw": held.raw.threshold,
+            "calibrated": held.calibrated.threshold,
+            "calibrated_raw_equivalent": None if raw_equivalent > 1.0 else raw_equivalent,
+        },
+        "selection": {
+            "raw": choice_payload(held.raw, parts.select.scores, "select"),
+            "calibrated": choice_payload(
+                held.calibrated,
+                held.calibrated_select_scores,
+                "select",
+            ),
+        },
+        "test_metrics": {
+            "raw": _metrics_payload(held.test_raw, held.raw_ece),
+            "calibrated": _metrics_payload(held.test_calibrated, held.ece),
+            "raw_equivalent_of_calibrated": _metrics_payload(
+                held.test_raw_equivalent,
+                held.raw_ece,
+            ),
+        },
+    }
+    if stability is not None:
+        extra["seed_stability"] = stability_payload(stability)
     _write_summary(
         out / "summary.json",
         summary_args,
         len(loaded.ids),
-        held.test_calibrated,
+        reported,
         held.ece,
-        extra={
-            "seed": args.seed,
-            "split_counts": {
-                "fit": len(parts.fit.ids),
-                "select": len(parts.select.ids),
-                "test": len(parts.test.ids),
-            },
-            "splits_disjoint": splits_disjoint,
-            "selected_thresholds": {
-                "raw": held.raw.threshold,
-                "calibrated": held.calibrated.threshold,
-            },
-            "test_metrics": {
-                "raw": _metrics_payload(held.test_raw, held.raw_ece),
-                "calibrated": _metrics_payload(held.test_calibrated, held.ece),
-            },
-        },
+        lead={"deploy": deploy},
+        extra=extra,
     )
     _write_thresholds(
         out / "thresholds.csv",
         held.raw.threshold,
         held.test_raw,
-        extra=_run_extra("none", "raw", held.raw.cost),
+        extra=_run_extra("none", "raw", held.raw.cost, held.raw.threshold),
         more_rows=[
             (
                 held.calibrated.threshold,
                 held.test_calibrated,
-                _run_extra("isotonic", "calibrated", held.calibrated.cost),
-            )
+                _run_extra(
+                    "isotonic",
+                    "calibrated",
+                    held.calibrated.cost,
+                    None if raw_equivalent > 1.0 else raw_equivalent,
+                ),
+            ),
+            (
+                raw_equivalent,
+                held.test_raw_equivalent,
+                _run_extra(
+                    "isotonic",
+                    "raw_equivalent",
+                    held.calibrated.cost,
+                    None if raw_equivalent > 1.0 else raw_equivalent,
+                ),
+            ),
         ],
     )
     _write_calibration(out / "calibration.csv", held.bins)
-    _report_wrote(args.out)
+    _report_wrote(args.out, extra_warnings)
     return 0
 
 
@@ -300,9 +456,12 @@ class HeldOutRun:
     calibrated: ThresholdChoice
     test_raw: OperatingPoint
     test_calibrated: OperatingPoint
+    test_raw_equivalent: OperatingPoint
     raw_ece: float
     ece: float
     bins: tuple
+    raw_equivalent: float
+    calibrated_select_scores: object
 
 
 def fit_select_evaluate(
@@ -329,6 +488,12 @@ def fit_select_evaluate(
         cost_fn,
         grid_step,
     )
+    sentinel = threshold_grid(grid_step)[-1]
+    raw_equivalent = raw_cutoff_for_calibrated(
+        model,
+        calibrated.threshold,
+        sentinel,
+    )
     test_calibrated_scores = apply_isotonic(model, parts.test.scores)
     raw_ece, _raw_bins = reliability_bins(parts.test.labels, parts.test.scores, bins)
     calibrated_ece, calibrated_bins = reliability_bins(
@@ -346,18 +511,82 @@ def fit_select_evaluate(
             test_calibrated_scores,
             calibrated.threshold,
         ),
+        test_raw_equivalent=confusion(
+            parts.test.labels,
+            parts.test.scores,
+            raw_equivalent,
+        ),
         raw_ece=raw_ece,
         ece=calibrated_ece,
         bins=calibrated_bins,
+        raw_equivalent=raw_equivalent,
+        calibrated_select_scores=calibrated_select,
     )
 
 
-def _run_extra(model: str, score_kind: str, cost: float) -> list[tuple[str, object]]:
+def _run_warnings(held: HeldOutRun, parts: ThreeWaySplit, stability) -> list[str]:
+    warnings = [
+        *degenerate_warnings("raw", held.raw.threshold, held.raw.point, "select"),
+        *degenerate_warnings(
+            "calibrated",
+            held.calibrated.threshold,
+            held.calibrated.point,
+            "select",
+        ),
+        *tie_warnings("raw", held.raw),
+        *tie_warnings("calibrated", held.calibrated),
+        *score_tie_warnings(
+            "raw",
+            parts.select.scores,
+            held.raw.threshold,
+            "select",
+        ),
+        *score_tie_warnings(
+            "calibrated",
+            held.calibrated_select_scores,
+            held.calibrated.threshold,
+            "select",
+        ),
+        *small_split_warnings(parts.test.labels),
+    ]
+    if held.raw_equivalent <= 1.0:
+        warnings.append(
+            "Calibrated threshold "
+            f"{held.calibrated.threshold:.12g} maps to raw-score cutoff "
+            f"{held.raw_equivalent:.12g}. Flag raw scores at or above that "
+            "cutoff. See deploy.calibrated_selection.raw_threshold_derivation."
+        )
+    else:
+        warnings.append(
+            "Calibrated threshold "
+            f"{held.calibrated.threshold:.12g} maps to flag-nothing on raw "
+            "scores: no raw score in [0, 1] reaches that calibrated value."
+        )
+    if held.test_raw.warnings:
+        warnings.extend(f"raw test: {item}" for item in held.test_raw.warnings)
+    if stability is not None:
+        warnings.extend(stability_warnings(stability))
+    # Keep order stable and drop exact duplicates.
+    unique: list[str] = []
+    for item in warnings:
+        if item not in unique:
+            unique.append(item)
+    return unique
+
+
+def _run_extra(
+    model: str,
+    score_kind: str,
+    cost: float,
+    raw_equivalent: float | None,
+) -> list[tuple[str, object]]:
     return [
         ("model", model),
         ("score_kind", score_kind),
         ("split", "test"),
         ("cost", _cell(cost)),
+        ("cost_split", "select"),
+        ("raw_equivalent", _cell(raw_equivalent) if raw_equivalent is not None else ""),
     ]
 
 
@@ -418,33 +647,44 @@ def _write_summary(
     point,
     ece: float,
     extra: dict[str, object] | None = None,
+    lead: dict[str, object] | None = None,
 ) -> None:
     if not math.isfinite(ece):
         raise RuntimeError("non-finite metric")
-    payload = {
+    parameters = {
+        "id_column": args.id_column,
+        "label_column": args.label_column,
+        "score_column": args.score_column,
+        "threshold": args.threshold,
+        "bins": args.bins,
+    }
+    if getattr(args, "threshold_score_kind", None):
+        parameters["threshold_score_kind"] = args.threshold_score_kind
+        parameters["threshold_split"] = args.threshold_split
+    payload: dict[str, object] = {
         "schema_version": "1",
         "package_version": _package_version(),
-        "parameters": {
-            "id_column": args.id_column,
-            "label_column": args.label_column,
-            "score_column": args.score_column,
-            "threshold": args.threshold,
-            "bins": args.bins,
-        },
-        "sample_count": sample_count,
-        "metrics": {
-            "tp": point.tp,
-            "fp": point.fp,
-            "tn": point.tn,
-            "fn": point.fn,
-            "precision": point.precision,
-            "recall": point.recall,
-            "fpr": point.fpr,
-            "fnr": point.fnr,
-            "ece": ece,
-        },
-        "warnings": list(point.warnings),
     }
+    if lead:
+        payload.update(lead)
+    payload.update(
+        {
+            "parameters": parameters,
+            "sample_count": sample_count,
+            "metrics": {
+                "tp": point.tp,
+                "fp": point.fp,
+                "tn": point.tn,
+                "fn": point.fn,
+                "precision": point.precision,
+                "recall": point.recall,
+                "fpr": point.fpr,
+                "fnr": point.fnr,
+                "ece": ece,
+            },
+            "warnings": list(point.warnings),
+        }
+    )
     # SPEC-OPEN: extra keys are omitted for evaluate, so its summary stays unchanged.
     if extra:
         payload.update(extra)
@@ -528,8 +768,10 @@ def _write_calibration(path: Path, bins) -> None:
             )
 
 
-def _report_wrote(out: str) -> None:
+def _report_wrote(out: str, warnings: tuple[str, ...] | list[str] = ()) -> None:
     # SPEC-OPEN: success stdout is exactly "Wrote {out}" and the path is the --out argument.
+    for warning in warnings:
+        print(f"WARNING: {warning}", file=sys.stderr)
     print(f"Wrote {out}")
 
 

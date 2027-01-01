@@ -69,6 +69,8 @@ def test_tie_break_prefers_closer_to_half_then_smaller() -> None:
     # 0.4 and 0.6 are equally close; the smaller one wins.
     tied = select_threshold(labels, scores, 0, 0, 0.2)
     assert abs(tied.threshold - 0.4) <= 1e-12
+    assert len(tied.tied_thresholds) > 1
+    assert tied.threshold in tied.tied_thresholds
 
     # 0.4 incurs a false positive. 0.6 and 0.8 cost 0, and 0.6 is closer to 0.5.
     labels = np.array([0, 0, 1, 1])

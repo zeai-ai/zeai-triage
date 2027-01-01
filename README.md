@@ -46,6 +46,7 @@ zeai-triage select --input examples/synthetic/separable.csv --score-column score
 ```
 It prints `Wrote out/select`. Expected: selected threshold 0.50, with error cost 0.
 `select` requires `--cost-fp`, `--cost-fn` and `--grid-step`, and takes the same table flags as `evaluate` except `--threshold`. The grid step must be in (0, 1]. The grid always includes 1, plus a pass-everything threshold of `1 + grid-step`. Costs must be non-negative and finite.
+If several grid thresholds share the minimum cost, `select` still applies the same tie-break (lowest cost, then closest to 0.5, then the smaller threshold) and reports the tied thresholds. If the cost-optimal rule flags nothing or everything, or is close to doing so, the command writes a warning.
 > **`select` metrics are in-sample.** `select` chooses the threshold and reports metrics on the same rows, so its precision, recall, FPR, FNR and error cost are optimistic and do not measure how the threshold will do on new data. Use `run` for an estimate on a held-out test split. Every `select` `summary.json` carries this line in `warnings`:
 >
 > `Metrics are in-sample: the threshold was selected and evaluated on the same data; expect optimistic estimates.`
@@ -57,8 +58,11 @@ zeai-triage run --input examples/synthetic/main.csv --score-column score_new --s
 ```
 It prints `Wrote out/demo`. On `main.csv` the split is 400 / 300 / 300 rows.
 `run` sorts rows by `id` (as strings) and makes a fixed-seed split stratified by label: 40% fit, 30% select, 30% test. `--seed` and `--method` are required, and `--method` must be `isotonic`. `--split` defaults to `0.4,0.3,0.3`; it must be three positive numbers that sum to 1, and each part must be non-empty and contain both classes. The calibrator is fit on the fit split only, thresholds are chosen on the select split only (separately for raw and calibrated scores), and the test split is only evaluated. `select` results on their own describe the selection set and are not a measure of generalisation.
+Users deploy on **raw** model scores. The calibrated threshold is a cutoff on calibrated probabilities, so `run` also writes the matching raw-score cutoff: the smallest raw score whose isotonic-calibrated value is at least the calibrated threshold. sklearn interpolates linearly between isotonic knots and clips outside the fit range. Flagging raw scores at or above that cutoff matches flagging calibrated scores at or above the calibrated threshold.
+`--stability-seeds` defaults to 20. `run` refits the split, calibrator, and thresholds for that many seeds, starting at `--seed`, and reports the range of chosen thresholds and test FPR/TPR. The operating point in the summary is still the one from `--seed`. Pass `--stability-seeds 0` to skip the check. The same `--seed` still gives byte-identical outputs.
 ### What you see on success
 On success, `evaluate`, `select` and `run` each print exactly one line to stdout, `Wrote {out}`, where `{out}` is the `--out` value as you typed it. Results are in that directory.
+`select` and `run` may also print `WARNING:` lines to stderr. Those lines repeat the diagnostic warnings stored in `summary.json`. Stdout stays the single `Wrote {out}` line.
 ## Input CSV format
 UTF-8 CSV with a header row.
 | Column | Required | Meaning |
@@ -71,8 +75,8 @@ UTF-8 CSV with a header row.
 A score ≥ the threshold counts as positive.
 ## Output files
 The tool writes these to the `--out` directory:
-- `summary.json`: keys `schema_version` (`"1"`), `package_version`, `parameters`, `sample_count`, `metrics`, `warnings`. `select` also writes `selected_thresholds.raw` and `error_cost`, its `parameters.threshold` is the chosen threshold, and its `warnings` always includes the in-sample line above. For `run`, `sample_count` is the number of all input rows (1000 for `main.csv`), but `metrics` and `parameters.threshold` are the calibrated result on the test split only (300 rows in the example). `run` also writes keys that only it has: `seed`, `split_counts`, `splits_disjoint`, `selected_thresholds.raw` and `selected_thresholds.calibrated`, and `test_metrics.raw` and `test_metrics.calibrated`.
-- `thresholds.csv`: for `evaluate`, the columns `threshold,tp,fp,tn,fn,precision,recall,fpr,fnr`. `select` and `run` append `model,score_kind,split,cost`. For `run` it holds two test-split rows, raw then calibrated, and `cost` is the objective on the select split; the test-split threshold curve is not written.
+- `summary.json`: keys `schema_version` (`"1"`), `package_version`, `parameters`, `sample_count`, `metrics`, `warnings`. Every command also writes `metrics_score_kind`, `metrics_split`, and `metrics_note`, which say whether the top-level metrics are raw or calibrated and which rows they use. `evaluate` metrics are raw scores on all input rows. `select` also writes `selected_thresholds.raw`, `error_cost`, and `selection.raw` (tied thresholds, tie-break, and whether the choice flags nothing or everything). Its `parameters.threshold` is the chosen raw threshold, and its `warnings` always includes the in-sample line above. For `run`, `sample_count` is the number of all input rows (1000 for `main.csv`). `run` writes `deploy` before `metrics`. `deploy` is the raw-score operating point to apply to new rows: the raw-selected threshold, and the raw-score equivalent of the calibrated threshold, each with test-split metrics on raw scores. `metrics` and `parameters.threshold` remain the calibrated result on the test split only (300 rows in the example); `metrics_score_kind` is `calibrated` and `metrics_split` is `test`. `parameters.threshold_score_kind` is `calibrated` and `parameters.threshold_split` is `select`. `run` also writes `seed`, `split_counts`, `splits_disjoint`, `selected_thresholds.raw`, `selected_thresholds.calibrated`, `selected_thresholds.calibrated_raw_equivalent`, `selection`, `test_metrics.raw`, `test_metrics.calibrated`, `test_metrics.raw_equivalent_of_calibrated`, and `seed_stability` when the stability check is on.
+- `thresholds.csv`: for `evaluate`, the columns `threshold,tp,fp,tn,fn,precision,recall,fpr,fnr`. `select` appends `model,score_kind,split,cost`. `run` appends `model,score_kind,split,cost,cost_split,raw_equivalent`. For `run` it holds three test-split rows: raw, calibrated, then the raw-score equivalent of the calibrated threshold. `cost` is still the objective on the select split; `cost_split` is `select`. The test-split threshold curve is not written.
 - `calibration.csv`: columns `bin_left,bin_right,n,mean_score,positive_rate,ece_contribution` (the calibration curve points). For `run` it bins the calibrated test-split scores.
 Values that don't apply are written as `null` (JSON) or an empty cell (CSV), with a warning, and never as NaN. Outputs never contain raw text, per-row ids or per-row scores.
 **Existing output directories are not overwritten.** If the `--out` path already exists, the command refuses with `OUTPUT_EXISTS row=0 column=-` on stderr and exits 1. Pass `--overwrite` (available on `evaluate`, `select` and `run`) to rewrite an existing directory. An existing path that is not a directory is refused even with `--overwrite`.
@@ -83,7 +87,7 @@ Values that don't apply are written as `null` (JSON) or an empty cell (CSV), wit
 | Exit code | Meaning |
 |---|---|
 | 0 | Success (valid data) |
-| 2 | Invalid input or flags: `EMPTY_FILE`, `HEADER_ONLY`, `MISSING_COLUMN`, `DUPLICATE_ID`, `BAD_LABEL` (label not 0 or 1), `NON_NUMERIC`, `NAN_SCORE`, `INF_SCORE`, `SCORE_OUT_OF_RANGE`, `BAD_THRESHOLD`, `BAD_BINS`, `NEGATIVE_COST` (negative or non-finite cost), `BAD_SPLIT`, `SINGLE_CLASS`, `BAD_SEED`, `BAD_METHOD` (`--method` is not `isotonic`) |
+| 2 | Invalid input or flags: `EMPTY_FILE`, `HEADER_ONLY`, `MISSING_COLUMN`, `DUPLICATE_ID`, `BAD_LABEL` (label not 0 or 1), `NON_NUMERIC`, `NAN_SCORE`, `INF_SCORE`, `SCORE_OUT_OF_RANGE`, `BAD_THRESHOLD`, `BAD_BINS`, `NEGATIVE_COST` (negative or non-finite cost), `BAD_SPLIT`, `SINGLE_CLASS`, `BAD_SEED` (negative seed, or negative `--stability-seeds`), `BAD_METHOD` (`--method` is not `isotonic`) |
 | 1 | Output path already exists (`OUTPUT_EXISTS`) |
 Errors are one line in the form `{CODE} row={n} column={name}`, for example `OUTPUT_EXISTS row=0 column=-`, `BAD_LABEL row=2 column=label`, or `NEGATIVE_COST` with column `cost-fp` or `cost-fn`. They never echo `text`. Checks run in this order: flags first, then the output path (an existing `--out` path without `--overwrite` gives `OUTPUT_EXISTS`, exit 1), then the CSV data. The error codes are the ones listed in the table above.
 ## Reproducibility
@@ -92,7 +96,15 @@ Errors are one line in the form `{CODE} row={n} column={name}`, for example `OUT
   python scripts/generate_fixtures.py --seed 20261109 --out examples/synthetic
   ```
   `main.csv` has 1000 rows with `numpy.default_rng(20261109)`: p ~ Uniform(0.05, 0.95), label ~ Bernoulli(p), `score_new` = p², `score_perspective` = p, ids `s0000`–`s0999`. `perfect.csv` and `separable.csv` are fixed hand-checkable cases.
-- The same seed in a locked environment gives byte-identical `summary.json`, `thresholds.csv` and `calibration.csv`, even with a different `--out`. No output field is non-deterministic. Across environments, the tolerance is 1e-8. On random data ECE is not guaranteed to be 0.
+- The same seed in a locked environment gives byte-identical `summary.json`, `thresholds.csv` and `calibration.csv`, even with a different `--out`. No output field is non-deterministic. Across environments, the tolerance is 1e-8. On random data ECE is not guaranteed to be 0. A different seed can still choose a different threshold; `run` reports that with the seed-stability check.
+### Warnings `select` and `run` may emit
+These go to `summary.json` `warnings` and, for `select` and `run`, to stderr:
+- Cost-optimal rule flags nothing or everything, or is near that (TPR and FPR both at most 5%, or both at least 95%).
+- Several grid thresholds share the minimum cost. The tie-break is lowest cost, then closest to 0.5, then the smaller threshold.
+- The chosen threshold sits on a tied score value, or in a gap between two observed scores.
+- `run` only: the calibrated threshold and the raw-score cutoff it maps to.
+- `run` only: the test split is small (fewer than 1000 rows, or fewer than 100 rows of either class).
+- `run` only: across the seed-stability probes, chosen thresholds change or test FPR/TPR move by at least 10 percentage points.
 - Tests run with the network blocked:
   ```bash
   pytest -q --disable-socket

@@ -24,6 +24,7 @@ class ThresholdChoice:
     threshold: float
     cost: float
     point: OperatingPoint
+    tied_thresholds: tuple[float, ...] = ()
 
 
 def threshold_grid(grid_step: float) -> tuple[float, ...]:
@@ -63,10 +64,12 @@ def select_threshold(
     _require_cost(cost_fn, "cost-fn")
     best_key: tuple[float, float, float] | None = None
     best: ThresholdChoice | None = None
+    scored: list[tuple[float, float]] = []
     for threshold in threshold_grid(grid_step):
         point = confusion(labels, scores, threshold)
         cost = point.fp * float(cost_fp) + point.fn * float(cost_fn)
         choice = ThresholdChoice(threshold=float(threshold), cost=float(cost), point=point)
+        scored.append((choice.threshold, choice.cost))
         # Minimise cost, then distance to 0.5, then the threshold itself.
         key = (choice.cost, abs(choice.threshold - 0.5), choice.threshold)
         if best_key is None or key < best_key:
@@ -74,7 +77,13 @@ def select_threshold(
             best = choice
     if best is None:
         raise InputError("BAD_GRID_STEP", 0, "grid-step")
-    return best
+    tied = tuple(threshold for threshold, cost in scored if cost == best.cost)
+    return ThresholdChoice(
+        threshold=best.threshold,
+        cost=best.cost,
+        point=best.point,
+        tied_thresholds=tied,
+    )
 
 
 def _require_grid_step(grid_step: float) -> float:
