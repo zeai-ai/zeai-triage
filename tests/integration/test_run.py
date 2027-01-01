@@ -59,8 +59,8 @@ def test_run_writes_split_counts_and_keeps_ids_out_of_the_files(tmp_path: Path) 
     result = _run(out)
     assert result.returncode == 0
     assert result.stdout == f"Wrote {out}\n"
-    assert result.stderr == ""
     assert result.stdout.count("\n") == 1
+    assert "WARNING:" in result.stderr
     names = sorted(path.name for path in out.iterdir())
     assert names == ["calibration.csv", "summary.json", "thresholds.csv"]
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))

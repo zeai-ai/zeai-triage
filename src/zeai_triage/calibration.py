@@ -119,6 +119,43 @@ def apply_isotonic(model: IsotonicRegression, scores: np.ndarray) -> np.ndarray:
     return np.clip(predicted, 0.0, 1.0)
 
 
+def raw_cutoff_for_calibrated(
+    model: IsotonicRegression,
+    calibrated_threshold: float,
+    flag_nothing: float,
+) -> float:
+    """Smallest raw cutoff whose isotonic value reaches the calibrated threshold.
+
+    sklearn's isotonic predictor is non-decreasing and interpolates linearly
+    between knots, then clips outside the fit range. Flagging raw scores
+    ``>=`` the returned cutoff is equivalent to flagging calibrated scores
+    ``>= calibrated_threshold``. If no raw score in [0, 1] reaches the
+    calibrated threshold, the pass-everything sentinel ``flag_nothing`` is
+    returned.
+    """
+    target = float(calibrated_threshold)
+    if not math.isfinite(target):
+        raise InputError("BAD_THRESHOLD", 0, "threshold")
+    at_zero = float(apply_isotonic(model, np.array([0.0]))[0])
+    at_one = float(apply_isotonic(model, np.array([1.0]))[0])
+    if at_zero >= target:
+        return 0.0
+    if at_one < target:
+        return float(flag_nothing)
+    low = 0.0
+    high = 1.0
+    for _ in range(80):
+        mid = 0.5 * (low + high)
+        if float(apply_isotonic(model, np.array([mid]))[0]) >= target:
+            high = mid
+        else:
+            low = mid
+    cutoff = float(high)
+    if float(apply_isotonic(model, np.array([cutoff]))[0]) < target:
+        cutoff = float(np.nextafter(cutoff, 1.0))
+    return cutoff
+
+
 def _both_classes(labels: np.ndarray) -> bool:
     return int(np.unique(np.asarray(labels)).size) >= 2
 
